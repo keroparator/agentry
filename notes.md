@@ -24,7 +24,7 @@ Birden fazla agent ile çalışırken her birinin durumunu net gören, sekmeli b
 | 2026-12-01 | Proje adı **agentry** (eski: agent-term); klasör, crate, identifier `app.agentry.desktop`, config `~/.config/agentry/` buna göre | Kerem global, içinde "agent" geçen bir isim istedi |
 | 2026-12-02 | İlk sürüm (v1) kapsamı aşağıdaki "v1 planı" bölümündeki 7 maddedir | Kerem'in listesi |
 | 2026-12-02 | v1'de tek koyu tema; birden çok tema sonraya | Kerem: önce sade |
-| 2026-12-02 | Ortak hafıza Jarvis'e bağlanmaz; kullanıcı kendi hafıza dosyalarını ekler | Kerem: Jarvis'i şimdilik karıştırma |
+| 2026-12-02 | Ortak hafıza Jarvis'e bağlanmaz; tek katmanlı tek ortak hafıza (global/proje ayrımı yok). Ajan hafızalı ya da hafızasız başlatılır | Kerem: Jarvis'i şimdilik karıştırma, iki katmana gerek yok |
 | 2026-12-02 | Uzak sunucu v1'de ama ilk döngüde yapılmaz; ayrıca detaylı konuşulacak | Kerem |
 | 2026-12-02 | Durum/bildirim/hafıza için kullanıcının global ajan ayarları değiştirilmez; her şey başlatma anında o oturuma verilir | Kullanıcının kendi config'ini bozmamak |
 
@@ -115,12 +115,13 @@ Mekanizma (araştırma: aşağıda):
 - Gemini CLI: Claude uyumlu hook sistemi var (`gemini hooks migrate` Claude hook'larını taşıyor). Oturuma özel verme yolu (proje `.gemini/settings.json` yazmadan) doğrulanacak.
 - Yedek yol (hook çalışmazsa, shell sekmeleri için de): PTY çıktısında BEL / OSC 9 / OSC 777 bildirim dizileri yakalanır; çıktı N saniye durunca "boşta" sayılır. Bu yalnız yedek, ana yol hook.
 
-### 5. Ortak hafıza (kullanıcı dosyaları)
-- Ayarlarda iki liste: **global hafıza dosyaları** (her ajana) ve **grup (proje) hafıza dosyaları** (o gruptan açılanlara). Dosyalar sıradan Markdown; Agentry içeriklerine dokunmaz.
-- Ajan başlarken bu dosyalar o harness'ın kendi yoluyla bağlama verilir; kullanıcının `CLAUDE.md`/`AGENTS.md`/`GEMINI.md` dosyaları değiştirilmez. Claude: `--append-system-prompt` (içerik ya da "şu dosyaları oku ve gerektiğinde güncelle" talimatı + yollar). Codex ve Gemini için oturuma özel talimat yolu uygulamada doğrulanacak (denenmedi).
-- Ajana kısa talimat eklenir: kalıcı öğrenimi ilgili hafıza dosyasına kısa madde olarak yaz.
-- Sekme başına kapatılabilir (yeni sekme menüsünde "hafızasız" seçeneği / sağ tık).
-- Jarvis bağlantısı yok (Kerem kararı); ileride Jarvis de sadece bir hafıza dosyası/dizini olarak eklenebilir.
+### 5. Ortak hafıza (tek hafıza, aç/kapa)
+- Jarvis'teki düzenin sade hâli: tek bir ortak hafıza klasörü. Varsayılan yer `~/.local/share/agentry/memory/`, ayarlardan değiştirilebilir. İçinde giriş dosyası `MEMORY.md` (kısa dizin) ve gerektikçe konu dosyaları (Markdown).
+- İki katman (global/proje) yok. Bütün ajanlar aynı hafızayı paylaşır.
+- Yeni sekme açarken seçim: **hafızalı** (varsayılan) ya da **hafızasız**. Sekmede küçük bir işaret hangisi olduğunu gösterir.
+- Hafızalı başlatmada ajana harness'ın kendi yoluyla kısa talimat verilir: başta `MEMORY.md`'yi oku, ilgili konu dosyasını aç; kalıcı karar/öğrenimi kısa madde olarak hafızaya yaz, dizini güncel tut, sıradan sohbeti yazma. Kullanıcının `CLAUDE.md`/`AGENTS.md`/`GEMINI.md` dosyaları değiştirilmez.
+- Claude: `--append-system-prompt`. Codex ve Gemini için oturuma özel talimat yolu uygulamada doğrulanacak (denenmedi).
+- Jarvis bağlantısı yok (Kerem kararı).
 
 ### 6. Kullanım (usage) menüsü
 Bir buton/menü: Claude, Codex, Gemini için kalan limit yüzdesi ve sıfırlanma zamanı. 5 dakikada bir + elle yenileme. Hiçbiri resmi API değil; biri bozulursa yalnız o satır "alınamadı" der, uygulama etkilenmez.
