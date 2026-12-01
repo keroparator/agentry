@@ -51,6 +51,7 @@ Birden fazla agent ile çalışırken her birinin durumunu net gören, sekmeli b
 - 2026-11-22: İlk MVP yazıldı (sekme barı, gruplar, claude/codex/shell, sürükle-bırak, kısayollar). Kerem günlük kullanıyor.
 - 2026-12-02: v1 kapsamı ve planı yazıldı (aşağıda "v1 planı").
 - 2026-12-02: 0.2 "Kovan" ilk döngüsü yazıldı: madde 1–6 kodda (Gemini/agy, tek koyu tema, split, durum + bildirim, ortak hafıza, kullanım menüsü). Ayrıntı ve deneme sonuçları: "v1 uygulama notları". Kerem'in gerçek kullanımla denemesi bekleniyor; kurulum yapılmadı. Uzak sunucu (madde 7) yok.
+- 2026-12-02: Kapsamlı UI yenilemesi yapıldı (plan aşağıda, "UI yenileme planı"). Headless tarayıcıda 1440×900 ve 900×700 boyutlarında, taklit edilmiş Tauri API ile denendi. Gerçek pencerede Kerem'in denemesi bekleniyor. WebGL renderer WebKitGTK'da ilk kez kullanılıyor; görüntü bozulursa önce `WEBKIT_DISABLE_DMABUF_RENDERER=1` denenecek.
 
 ## Açık sorular
 ### Diğer
@@ -162,6 +163,65 @@ Kerem'in yönü: SSH ile uzak sekme (`ssh host -t "cd dizin; <ajan>"`), erişim 
 **Kısayollar (hepsi Shift'li):** `Ctrl+Shift+\` böl (tek → iki → üç → 2×2), `Ctrl+Shift+X` odaktaki pane'i kapat, `Ctrl+Shift+Ok` pane'ler arası geçiş, `Ctrl+Shift+U` kullanım, yeni sekme menüsünde `M` hafıza aç/kapa. Düzen düğmeleri sol barın altında. Sekmeyi pane'e sürüklemek onu oraya koyar.
 
 **Durum renkleri:** yeşil ve yanıp sönen "çalışıyor", sarı "girdi bekliyor", mavi "bitti, bakılmadı", gri "boşta". Bildirim yalnız sekme ekranda değilse ya da pencere odakta değilse gelir.
+
+## UI yenileme planı (2 Aralık 2026)
+Kerem kapsamlı bir UI güncellemesi istedi. Üç araştırma yapıldı: çok ajanlı uygulamalar (Claude Code agent view, cmux, Warp, Conductor, Nimbalyst, VS Code Agents, Cursor 3, Zed), modern terminaller (Ghostty, Warp, WezTerm, Zellij, Zed) ve mevcut arayüzün denetimi. Alınan yön aşağıda.
+
+**İlke:** Sol bar bir ajan panosu olur. Kimin beni beklediği tek bakışta görünmeli. Doygun renk yalnız durum işaretinde, dikkat halkasında ve kullanım ölçeğinde kullanılır; geri kalan her şey nötr grafit.
+
+**Durum dili.** Her durumun hem rengi hem şekli var. Yalnız "çalışıyor" hareket eder.
+- çalışıyor: mavi #7aa2f7, dönen halka
+- girdi bekliyor: amber #e0af68, dolu "!"
+- bitti (bakılmadı): yeşil #9ece6a, onay işareti
+- boşta: içi boş gri halka
+- "Girdi bekliyor" ile "bitti" ayrı tutulur. Sekmeye bakmak "bitti"yi temizler, "bekliyor"u temizlemez.
+- Odak rengi yeşil değil, nötr açık çerçeve.
+- Marka renkleri durum renkleriyle çakışmaz: Claude turuncu, Codex açık gri, Gemini mor, Shell gri.
+
+**Sol bar:**
+- En üstte "Seni bekleyenler" bölümü. Bekleyen ve bitmiş sekmeler grupların dışına çekilir, burada da görünür.
+- Grup başlığında durum sayaçları.
+- Satırlar iki satırlı: başlık ve rozet; altında durum metni ya da son mesaj ve geçen süre.
+- Sabit sütun düzeni.
+- `Ctrl+Shift+B` ile ince bir ikon şeridine daralır.
+
+**Üst çubuk:**
+- Dikkat sayaçları: tıklayınca sıradaki bekleyene gider (`Ctrl+Shift+A`).
+- SVG ikonlu düzen seçici.
+- Her zaman görünen küçük kullanım ölçeği (ayrıntı için açılır pencere).
+- Yeni sekmelerin hafıza varsayılanı için bir anahtar.
+- Komut paleti (`Ctrl+Shift+P`) ve kısayol listesi (`Ctrl+Shift+/`, `?`).
+
+**Pane'ler:**
+- Başlık tek pane'de de görünür: durum, rozet, başlık, grup ve klasör, hafıza işareti.
+- Başlıktaki eylemler: böl, büyüt (`Ctrl+Shift+Enter`), sekmeyi kapat, pane'i kapat.
+- Odakta olmayan pane'ler hafifçe karartılır (Ghostty usulü, %25 katman).
+- Bekleyen pane'in çevresinde amber halka.
+- Boş pane'de "yeni sekme" düğmeleri.
+
+**Komut paleti:** Bulanık arama yapar. Hem eylemleri hem sekmeleri (sekmeye geçmek için) listeler, kısayollar sağda gösterilir.
+
+**Yeni sekme menüsü:**
+- Başlıkta hedef grup ("Yeni sekme → agentry"), satırlarda tür rozetleri.
+- Hafıza bu açılış için bir anahtar; varsayılanı üst çubuktan kalıcı olarak ayarlanır. Shell'de hafıza yok.
+
+**Tipografi ve terminal:**
+- Inter ve JetBrains Mono uygulamaya gömülü (yerel, ağsız). Arayüz ölçeği 11/12/13 px.
+- Terminal Tokyo Night ANSI paletini kullanır, `lineHeight` 1.15.
+- WebGL renderer kullanılır; context kaybolursa DOM renderer'a dönülür.
+- Fontlar yüklenmeden terminal açılmaz.
+
+**Pencere başlığı:** "2 bekliyor · agentry" gibi sayaç taşır.
+
+**Düzeltilecek hatalar (denetim):**
+- Çift tıkla yeniden adlandırma çalışmıyor; sol bar satırları artık yerinde güncellenecek.
+- Durum değişince açık yeniden adlandırma kutusu kayboluyor.
+- Son sekme kapanınca düzen tek pane'e dönmüyor.
+- Pane × düğmesinin anlamı belirsiz.
+- Gruba taşımak yalnız etiketi değiştiriyor, klasörü değil; menü bunu açıkça söyleyecek.
+- Küçük metinlerde kontrast düşük.
+
+**Kapsam dışı (sonra):** kendi pencere başlığı (GNOME'da yerel başlık kalır), kanban görünümü, sekme kalıcılığı, git dalı ve port bilgisi.
 
 ## MVP sonrası (park edildi)
 - Agent başına otomatik git worktree

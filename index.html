@@ -6,37 +6,34 @@
     <title>agentry</title>
   </head>
   <body>
-    <aside id="sidebar">
-      <div class="sidebar-header">
-        <span class="app-name">agentry <span class="release">0.2 · Kovan</span></span>
-        <button id="add-group" class="ghost" title="Yeni grup: bir proje klasörü seç (Ctrl+Shift+G)">+ Grup</button>
-      </div>
-      <div id="tree"></div>
-      <div class="sidebar-tools">
-        <div id="layouts" class="layouts"></div>
-        <button id="memory-btn" class="ghost small" title="Ortak hafıza klasörü">Hafıza</button>
-        <button id="usage-btn" class="ghost small" title="Kalan kullanım limitleri">Kullanım</button>
-      </div>
-      <div id="usage-summary" class="usage-summary"></div>
-      <div class="sidebar-footer" title="Ctrl+Tab geçiş · Ctrl+Shift+X pane kapat · Ctrl+Shift+Ok pane değiştir · Ctrl+Shift+U kullanım">
-        <kbd>Ctrl+Shift+T</kbd> yeni · <kbd>Ctrl+Shift+\</kbd> böl
-      </div>
-    </aside>
-    <main id="terminals">
-      <div id="empty">
-        <h1>agentry</h1>
-        <p>Soldan bir grup oluştur ya da serbest bir sekme aç.</p>
-        <div class="empty-actions">
-          <button data-kind="claude"><span class="kind kind-claude">CC</span>Claude Code</button>
-          <button data-kind="codex"><span class="kind kind-codex">CX</span>Codex</button>
-          <button data-kind="gemini"><span class="kind kind-gemini">GM</span>Gemini</button>
-          <button data-kind="shell"><span class="kind kind-shell">$</span>Shell</button>
+    <header id="topbar">
+      <button id="sidebar-btn" class="tb-btn" title="Sol barı daralt/genişlet (Ctrl+Shift+B)"></button>
+      <div class="brand">agentry <span class="release">0.2 · Kovan</span></div>
+      <div id="attention" class="attention"></div>
+      <div class="spacer"></div>
+      <button id="usage-meter" class="usage-meter" title="Kullanım limitleri (Ctrl+Shift+U)"></button>
+      <div id="layouts" class="seg" role="group" aria-label="Düzen"></div>
+      <button id="mem-default" class="tb-toggle" title="Yeni sekmeler ortak hafızayla açılsın"></button>
+      <button id="palette-btn" class="tb-btn wide" title="Komut paleti (Ctrl+Shift+P)"></button>
+      <button id="help-btn" class="tb-btn" title="Kısayollar (Ctrl+Shift+/)"></button>
+    </header>
+    <div id="body">
+      <aside id="sidebar">
+        <div class="sb-head">
+          <span class="sb-title">Projeler</span>
+          <button id="add-group" class="ghost" title="Yeni grup: bir proje klasörü seç (Ctrl+Shift+G)">+ Grup</button>
         </div>
-      </div>
-    </main>
+        <div id="tree"></div>
+      </aside>
+      <main id="terminals">
+        <div id="empty"></div>
+      </main>
+    </div>
     <div id="stash" hidden></div>
-    <div id="menu" class="menu hidden"></div>
+    <div id="menu" class="menu hidden" role="menu"></div>
     <div id="usage" class="popover hidden"></div>
+    <div id="palette" class="overlay hidden"></div>
+    <div id="help" class="overlay hidden"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
