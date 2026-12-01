@@ -21,6 +21,13 @@ olduğunu (çalışıyor / onay bekliyor / bitti) bir bakışta göstermesi ama�
 
 Kod bütünüyle agent'lar tarafından yazılır; Kerem kod yazmaz. Açıklamalar ve kararlar kod okumadan anlaşılacak şekilde yazılmalı.
 
+## Şu anki hedef: v1
+Plan ve sıra `notes.md` → "v1 planı" bölümünde. Sırayla ilerle; bir maddeyi bitirince `notes.md` "Durum" bölümüne tarihle yaz.
+- v1: Gemini → tek koyu tema → split (≤4) → durum işareti + bildirim → ortak hafıza (kullanıcı dosyaları) → usage menüsü. Uzak sunucu ilk döngüde yok.
+- Kullanıcının global ajan ayarlarını (`~/.claude`, `~/.codex`, `~/.gemini`, proje `CLAUDE.md`/`AGENTS.md`) Agentry değiştirmez; hook/hafıza başlatma anında o oturuma verilir.
+- Kimlik bilgisi (OAuth token vb.) yalnız Rust tarafında, yalnız bellekte; frontend'e, loga, diske yazılmaz.
+- "Denenmedi" diye işaretli planlarda önce küçük bir denemeyle doğrula, sonucu `notes.md`'ye yaz, sonra kodu kur.
+
 ## Build / Run / Test
 - Rust `~/.cargo/bin` altında (rustup); PATH'te değilse `PATH=$HOME/.cargo/bin:$PATH`.
 - Geliştirme: `npm install`, sonra `npx tauri dev`
