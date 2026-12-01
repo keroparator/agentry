@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>agentry</title>
+  </head>
+  <body>
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <span class="app-name">agentry</span>
+        <button id="add-group" class="ghost" title="Yeni grup: bir proje klasörü seç (Ctrl+Shift+G)">+ Grup</button>
+      </div>
+      <div id="tree"></div>
+      <div class="sidebar-footer">
+        <kbd>Ctrl+Shift+T</kbd> yeni sekme · <kbd>Ctrl+Tab</kbd> geçiş
+      </div>
+    </aside>
+    <main id="terminals">
+      <div id="empty">
+        <h1>agentry</h1>
+        <p>Soldan bir grup oluştur ya da serbest bir sekme aç.</p>
+        <div class="empty-actions">
+          <button data-kind="claude">Claude Code</button>
+          <button data-kind="codex">Codex</button>
+          <button data-kind="shell">Shell</button>
+        </div>
+      </div>
+    </main>
+    <div id="menu" class="menu hidden"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
