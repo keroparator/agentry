@@ -27,6 +27,9 @@ Birden fazla agent ile çalışırken her birinin durumunu net gören, sekmeli b
 | 2026-12-02 | Ortak hafıza Jarvis'e bağlanmaz; tek katmanlı tek ortak hafıza (global/proje ayrımı yok). Ajan hafızalı ya da hafızasız başlatılır | Kerem: Jarvis'i şimdilik karıştırma, iki katmana gerek yok |
 | 2026-12-02 | Uzak sunucu v1'de ama ilk döngüde yapılmaz; ayrıca detaylı konuşulacak | Kerem |
 | 2026-12-02 | Durum/bildirim/hafıza için kullanıcının global ajan ayarları değiştirilmez; her şey başlatma anında o oturuma verilir | Kullanıcının kendi config'ini bozmamak |
+| 2026-12-02 | v1 sürüm adı: **0.2.0 "Kovan"**. 0.1.0 etiketi MVP'de (e665c2c) | Kerem: yeni sürüme bir ad ver |
+| 2026-12-02 | 0.2 kurulu 0.1'in yanında ayrı çalışır: ayar klasörü `~/.config/agentry-kovan`, kimlik `app.agentry.kovan`. İlk açılışta 0.1'in `groups.json` dosyası yalnız okunur. `~/.local/bin/agentry` ve masaüstü girdisi değişmez | Kerem: bilgisayardaki agentry'yi değiştirme |
+| 2026-12-02 | Gemini sekmesi `agy` (Antigravity CLI 1.5.13) çalıştırır, `gemini` değil | `gemini` 0.67 kişisel hesapta giriş yapmıyor: "IneligibleTierError: This client is no longer supported... migrate to Antigravity" |
 
 ## MVP kapsamı (kesin)
 1. **Agent başlatma:** Uygulamanın içinden Claude Code (`claude`) veya Codex (`codex`) başlatılabilir; düz shell de açılabilir.
@@ -46,7 +49,8 @@ Birden fazla agent ile çalışırken her birinin durumunu net gören, sekmeli b
 
 ## Durum
 - 2026-11-22: İlk MVP yazıldı (sekme barı, gruplar, claude/codex/shell, sürükle-bırak, kısayollar). Kerem günlük kullanıyor.
-- 2026-12-02: v1 kapsamı ve planı yazıldı (aşağıda "v1 planı"). Sıradaki iş: madde 1, Gemini.
+- 2026-12-02: v1 kapsamı ve planı yazıldı (aşağıda "v1 planı").
+- 2026-12-02: 0.2 "Kovan" ilk döngüsü yazıldı: madde 1–6 kodda (Gemini/agy, tek koyu tema, split, durum + bildirim, ortak hafıza, kullanım menüsü). Ayrıntı ve deneme sonuçları: "v1 uygulama notları". Kerem'in gerçek kullanımla denemesi bekleniyor; kurulum yapılmadı. Uzak sunucu (madde 7) yok.
 
 ## Açık sorular
 ### Diğer
@@ -138,6 +142,26 @@ Kerem'in yönü: SSH ile uzak sekme (`ssh host -t "cd dizin; <ajan>"`), erişim 
 - Claude OAuth usage kullanan Rust örnekleri: `cship` (`src/usage_limits.rs`), `claude-usage`, `burnrate` (docs.rs). Kurumsal planlarda veri dönmüyor (anthropics/claude-code#34348).
 - Codex oturum dosyalarından okuyan: https://github.com/svenedik/cli-usage-bar
 - Gemini: `gemini-cli-usage` (PyPI), resmi kota komutu yok (google-gemini/gemini-cli#19067 civarı tartışma).
+
+## v1 uygulama notları (2 Aralık 2026)
+Çalıştırma (0.1'e dokunmadan): `npx tauri dev` ya da `npx tauri build --debug --no-bundle` ve sonra `src-tauri/target/debug/agentry`. Kurulum ve paket yok; 0.1'in yerine geçirmek Kerem'in kararı.
+
+**Doğrulananlar:**
+- Claude hook'ları: `claude --settings <runtime>/claude-settings-<pid>.json`, gerçek `claude -p` ile denendi. `prompt` ve `stop` olayları `agentry hook` üzerinden socket'e ulaştı. Socket ve ayar dosyası `$XDG_RUNTIME_DIR/agentry-kovan/` altında duruyor.
+- Claude kullanımı: `api/oauth/usage` çalışıyor (`five_hour`, `seven_day`).
+- Codex kullanımı: `codex app-server` + `account/rateLimits/read` çalışıyor. Kerem'in Codex planı `free`, pencere 30 gün. Rollout dosyalarındaki `rate_limits` alanı eski (son kayıt Eylül 2026), bu yüzden kullanılmıyor.
+- Codex'te `-c notify=[...]` ve `-c developer_instructions=...` ayrıştırmada hata vermiyor. Gerçek bir turda tetiklenip tetiklenmediği denenmedi, çünkü `codex exec` varsayılan modeli free planda reddetti.
+- Arayüz Playwright ile, taklit edilmiş Tauri API'si üzerinde denendi: 4 pane, üçlü düzen, OSC 9 ile "girdi bekliyor" işareti, kullanım menüsü.
+
+**Olmayanlar ve sınırlar:**
+- Gemini CLI'nin sistem ayar yolu (`GEMINI_CLI_SYSTEM_SETTINGS_PATH`) root'a ait bir klasör istiyor, bu yüzden oturuma özel hook verilemiyor. `agy --settings` `hooks` anahtarını kabul etmiyor. agy hook'ları yalnız `~/.gemini/config/hooks.json`, proje `.agents/hooks.json` ya da eklentiden geliyor; ikisi de kullanıcının dosyası. Bu yüzden agy'nin durumu yedek yoldan izleniyor: Enter "çalışıyor", 5 sn çıktı gelmezse "bitti", BEL "girdi bekliyor". Codex için de aynı yedek yol çalışıyor, `notify` ve OSC 9 ise onu düzeltiyor.
+- agy'de sistem talimatı seçeneği yok. Hafızalı agy sekmesi `--prompt-interactive` ile kısa bir ilk istem gönderir ("MEMORY.md'yi oku, bir satır özetle, bekle"). Bu bir tur harcar.
+- Gemini kullanım satırı "desteklenmiyor" gösteriyor; agy kotasını okumanın yolu bilinmiyor.
+- Linux'ta bildirime tıklayınca pencere öne gelir ve sekme açılır (`notify-rust` `wait_for_action`). Bu yalnız taklitli ortamda denendi, gerçek masaüstünde denenmedi.
+
+**Kısayollar (hepsi Shift'li):** `Ctrl+Shift+\` böl (tek → iki → üç → 2×2), `Ctrl+Shift+X` odaktaki pane'i kapat, `Ctrl+Shift+Ok` pane'ler arası geçiş, `Ctrl+Shift+U` kullanım, yeni sekme menüsünde `M` hafıza aç/kapa. Düzen düğmeleri sol barın altında. Sekmeyi pane'e sürüklemek onu oraya koyar.
+
+**Durum renkleri:** yeşil ve yanıp sönen "çalışıyor", sarı "girdi bekliyor", mavi "bitti, bakılmadı", gri "boşta". Bildirim yalnız sekme ekranda değilse ya da pencere odakta değilse gelir.
 
 ## MVP sonrası (park edildi)
 - Agent başına otomatik git worktree

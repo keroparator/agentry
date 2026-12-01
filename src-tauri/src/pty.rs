@@ -13,6 +13,9 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::State;
 
+use crate::hooks::{self, HookInfo};
+use crate::memory;
+
 struct Session {
     writer: Box<dyn Write + Send>,
     master: Box<dyn MasterPty + Send>,
@@ -37,32 +40,82 @@ fn user_shell() -> String {
     std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into())
 }
 
-/// Builds the command for a tab kind. Agents run through an interactive login
-/// shell so the user's PATH (e.g. ~/.local/bin) is available even when the app
-/// is launched from a desktop menu. When the agent exits, the tab falls back to
-/// a normal shell instead of disappearing.
-fn build_command(kind: &str) -> Result<CommandBuilder, String> {
-    let shell = user_shell();
-    let mut cmd = CommandBuilder::new(&shell);
+/// Program + arguments for an agent tab. `memory` adds the shared-memory
+/// instruction through the agent's own per-session option.
+fn agent_argv(kind: &str, hooks: &HookInfo, memory: bool) -> Result<Vec<String>, String> {
+    let mem = if memory { Some(memory::ensure()?) } else { None };
+    let mut argv: Vec<String> = Vec::new();
     match kind {
-        "shell" => {
-            cmd.arg("-l");
+        "claude" => {
+            argv.extend(["claude".into(), "--settings".into(), hooks.claude_settings.to_string_lossy().into_owned()]);
+            if let Some(dir) = &mem {
+                argv.extend([
+                    "--add-dir".into(),
+                    dir.to_string_lossy().into_owned(),
+                    "--append-system-prompt".into(),
+                    memory::instruction(dir),
+                ]);
+            }
         }
-        "claude" | "codex" => {
-            cmd.args(["-l", "-i", "-c", &format!("{kind}; exec {shell} -l")]);
+        "codex" => {
+            argv.extend(["codex".into(), "-c".into(), format!("notify={}", hooks::codex_notify_toml())]);
+            if let Some(dir) = &mem {
+                argv.extend([
+                    "--add-dir".into(),
+                    dir.to_string_lossy().into_owned(),
+                    "-c".into(),
+                    format!("developer_instructions={}", hooks::toml_str(&memory::instruction(dir))),
+                ]);
+            }
+        }
+        // Gemini tabs run the Antigravity CLI (`agy`): the old `gemini` CLI no
+        // longer signs in for personal accounts (checked 2 Dec 2026).
+        "gemini" => {
+            argv.push("agy".into());
+            if let Some(dir) = &mem {
+                argv.extend([
+                    "--add-dir".into(),
+                    dir.to_string_lossy().into_owned(),
+                    "--prompt-interactive".into(),
+                    memory::first_prompt(dir),
+                ]);
+            }
         }
         other => return Err(format!("unknown tab kind: {other}")),
     }
+    Ok(argv)
+}
+
+/// Builds the command for a tab kind. Agents run through an interactive login
+/// shell so the user's PATH (e.g. ~/.local/bin) is available even when the app
+/// is launched from a desktop menu. When the agent exits, the tab falls back to
+/// a normal shell instead of disappearing. Agent arguments are passed as
+/// positional parameters ("$@"), so they never need shell quoting.
+fn build_command(kind: &str, hooks: &HookInfo, memory: bool) -> Result<CommandBuilder, String> {
+    let shell = user_shell();
+    let mut cmd = CommandBuilder::new(&shell);
+    if kind == "shell" {
+        cmd.arg("-l");
+    } else {
+        let argv = agent_argv(kind, hooks, memory)?;
+        cmd.args(["-l", "-i", "-c", "\"$@\"; exec \"$SHELL\" -l", "agentry"]);
+        cmd.args(argv);
+    }
+    cmd.env("SHELL", &shell);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
+    cmd.env("TERM_PROGRAM", "agentry");
     Ok(cmd)
 }
 
 #[tauri::command]
 pub fn pty_spawn(
     state: State<'_, PtyManager>,
+    hooks: State<'_, HookInfo>,
     kind: String,
     cwd: Option<String>,
+    tab_id: String,
+    memory: bool,
     cols: u16,
     rows: u16,
     on_event: Channel<PtyEvent>,
@@ -71,7 +124,9 @@ pub fn pty_spawn(
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
         .map_err(|e| e.to_string())?;
 
-    let mut cmd = build_command(&kind)?;
+    let mut cmd = build_command(&kind, &hooks, memory)?;
+    cmd.env("AGENTRY_TAB_ID", &tab_id);
+    cmd.env("AGENTRY_SOCK", hooks.sock.to_string_lossy().as_ref());
     let dir = cwd
         .filter(|d| std::path::Path::new(d).is_dir())
         .or_else(|| dirs::home_dir().map(|h| h.to_string_lossy().into_owned()));

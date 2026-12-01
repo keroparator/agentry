@@ -15,13 +15,14 @@ olduğunu (çalışıyor / onay bekliyor / bitti) bir bakışta göstermesi ama�
 - İletişim dili Türkçe. Kod, identifier ve commit mesajları İngilizce.
 
 ## Stack
-- Tauri 2. Backend Rust (`src-tauri/`): `pty.rs` PTY oturumları (`portable-pty`), `store.rs` grup kaydı.
+- Tauri 2. Backend Rust (`src-tauri/`): `pty.rs` PTY oturumları (`portable-pty`) ve ajan komutları, `store.rs` grup/ayar kaydı, `hooks.rs` durum hook'ları (Unix socket + `agentry hook <olay>` alt komutu), `memory.rs` ortak hafıza, `notify.rs` masaüstü bildirimi, `usage.rs` kullanım limitleri, `paths.rs` klasörler.
 - Frontend (`src/`): Vite + TypeScript, framework yok; terminal `@xterm/xterm` + `@xterm/addon-fit`.
 - PTY çıktısı frontend'e Tauri `Channel` üzerinden base64 olarak akar.
 
 Kod bütünüyle agent'lar tarafından yazılır; Kerem kod yazmaz. Açıklamalar ve kararlar kod okumadan anlaşılacak şekilde yazılmalı.
 
-## Şu anki hedef: v1
+## Şu anki hedef: v1 (0.2.0 "Kovan")
+0.2 kurulu 0.1'in yanında çalışır (`~/.config/agentry-kovan`, `app.agentry.kovan`); `~/.local/bin/agentry`, masaüstü girdisi ve `~/.config/agentry` değiştirilmez. Uygulama durumu ve sınırlar: `notes.md` → "v1 uygulama notları".
 Plan ve sıra `notes.md` → "v1 planı" bölümünde. Sırayla ilerle; bir maddeyi bitirince `notes.md` "Durum" bölümüne tarihle yaz.
 - v1: Gemini → tek koyu tema → split (≤4) → durum işareti + bildirim → ortak hafıza (tek hafıza; sekme hafızalı/hafızasız açılır) → usage menüsü. Uzak sunucu ilk döngüde yok.
 - Kullanıcının global ajan ayarlarını (`~/.claude`, `~/.codex`, `~/.gemini`, proje `CLAUDE.md`/`AGENTS.md`) Agentry değiştirmez; hook/hafıza başlatma anında o oturuma verilir.
