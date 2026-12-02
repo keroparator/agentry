@@ -27,8 +27,8 @@ Birden fazla agent ile çalışırken her birinin durumunu net gören, sekmeli b
 | 2026-12-02 | Ortak hafıza Jarvis'e bağlanmaz; tek katmanlı tek ortak hafıza (global/proje ayrımı yok). Ajan hafızalı ya da hafızasız başlatılır | Kerem: Jarvis'i şimdilik karıştırma, iki katmana gerek yok |
 | 2026-12-02 | Uzak sunucu v1'de ama ilk döngüde yapılmaz; ayrıca detaylı konuşulacak | Kerem |
 | 2026-12-02 | Durum/bildirim/hafıza için kullanıcının global ajan ayarları değiştirilmez; her şey başlatma anında o oturuma verilir | Kullanıcının kendi config'ini bozmamak |
-| 2026-12-02 | v1 sürüm adı: **0.2.0 "Kovan"**. 0.1.0 etiketi MVP'de (e665c2c) | Kerem: yeni sürüme bir ad ver |
-| 2026-12-02 | 0.2 kurulu 0.1'in yanında ayrı çalışır: ayar klasörü `~/.config/agentry-kovan`, kimlik `app.agentry.kovan`. İlk açılışta 0.1'in `groups.json` dosyası yalnız okunur. `~/.local/bin/agentry` ve masaüstü girdisi değişmez | Kerem: bilgisayardaki agentry'yi değiştirme |
+| 2026-12-02 | Sürümlere ad verilmez, yalnız numara kullanılır: **0.2.0**. 0.1.0 etiketi MVP'de (e665c2c). Önceden verilen ad kaldırıldı | Kerem: ad istemiyorum, sadece sürüm numarası |
+| 2026-12-02 | 0.2 kurulu 0.1'in yanında ayrı çalışır: ayar klasörü `~/.config/agentry-0.2`, kimlik `app.agentry.v02`. İlk açılışta 0.1'in `groups.json` dosyası yalnız okunur. `~/.local/bin/agentry` ve masaüstü girdisi değişmez | Kerem: bilgisayardaki agentry'yi değiştirme |
 | 2026-12-02 | Gemini sekmesi `agy` (Antigravity CLI 1.5.13) çalıştırır, `gemini` değil | `gemini` 0.67 kişisel hesapta giriş yapmıyor: "IneligibleTierError: This client is no longer supported... migrate to Antigravity" |
 
 ## MVP kapsamı (kesin)
@@ -50,7 +50,7 @@ Birden fazla agent ile çalışırken her birinin durumunu net gören, sekmeli b
 ## Durum
 - 2026-11-22: İlk MVP yazıldı (sekme barı, gruplar, claude/codex/shell, sürükle-bırak, kısayollar). Kerem günlük kullanıyor.
 - 2026-12-02: v1 kapsamı ve planı yazıldı (aşağıda "v1 planı").
-- 2026-12-02: 0.2 "Kovan" ilk döngüsü yazıldı: madde 1–6 kodda (Gemini/agy, tek koyu tema, split, durum + bildirim, ortak hafıza, kullanım menüsü). Ayrıntı ve deneme sonuçları: "v1 uygulama notları". Kerem'in gerçek kullanımla denemesi bekleniyor; kurulum yapılmadı. Uzak sunucu (madde 7) yok.
+- 2026-12-02: 0.2 ilk döngüsü yazıldı: madde 1–6 kodda (Gemini/agy, tek koyu tema, split, durum + bildirim, ortak hafıza, kullanım menüsü). Ayrıntı ve deneme sonuçları: "v1 uygulama notları". Kerem'in gerçek kullanımla denemesi bekleniyor; kurulum yapılmadı. Uzak sunucu (madde 7) yok.
 - 2026-12-02: Kapsamlı UI yenilemesi yapıldı (plan aşağıda, "UI yenileme planı"). Headless tarayıcıda 1440×900 ve 900×700 boyutlarında, taklit edilmiş Tauri API ile denendi. Gerçek pencerede Kerem'in denemesi bekleniyor. WebGL renderer WebKitGTK'da ilk kez kullanılıyor; görüntü bozulursa önce `WEBKIT_DISABLE_DMABUF_RENDERER=1` denenecek.
 
 ## Açık sorular
@@ -148,7 +148,7 @@ Kerem'in yönü: SSH ile uzak sekme (`ssh host -t "cd dizin; <ajan>"`), erişim 
 Çalıştırma (0.1'e dokunmadan): `npx tauri dev` ya da `npx tauri build --debug --no-bundle` ve sonra `src-tauri/target/debug/agentry`. Kurulum ve paket yok; 0.1'in yerine geçirmek Kerem'in kararı.
 
 **Doğrulananlar:**
-- Claude hook'ları: `claude --settings <runtime>/claude-settings-<pid>.json`, gerçek `claude -p` ile denendi. `prompt` ve `stop` olayları `agentry hook` üzerinden socket'e ulaştı. Socket ve ayar dosyası `$XDG_RUNTIME_DIR/agentry-kovan/` altında duruyor.
+- Claude hook'ları: `claude --settings <runtime>/claude-settings-<pid>.json`, gerçek `claude -p` ile denendi. `prompt` ve `stop` olayları `agentry hook` üzerinden socket'e ulaştı. Socket ve ayar dosyası `$XDG_RUNTIME_DIR/agentry-0.2/` altında duruyor.
 - Claude kullanımı: `api/oauth/usage` çalışıyor (`five_hour`, `seven_day`).
 - Codex kullanımı: `codex app-server` + `account/rateLimits/read` çalışıyor. Kerem'in Codex planı `free`, pencere 30 gün. Rollout dosyalarındaki `rate_limits` alanı eski (son kayıt Eylül 2026), bu yüzden kullanılmıyor.
 - Codex'te `-c notify=[...]` ve `-c developer_instructions=...` ayrıştırmada hata vermiyor. Gerçek bir turda tetiklenip tetiklenmediği denenmedi, çünkü `codex exec` varsayılan modeli free planda reddetti.

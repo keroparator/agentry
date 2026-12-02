@@ -1100,7 +1100,7 @@ let lastTitle = "";
 function updateTitle() {
   const c = counts(state.tabs);
   const parts = [c.waiting ? `${c.waiting} bekliyor` : "", c.done ? `${c.done} bitti` : ""].filter(Boolean);
-  const title = parts.length ? `${parts.join(" · ")} — agentry` : "agentry 0.2 · Kovan";
+  const title = parts.length ? `${parts.join(" · ")} — agentry` : "agentry 0.2";
   if (title === lastTitle) return;
   lastTitle = title;
   document.title = title;

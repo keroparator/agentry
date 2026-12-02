@@ -21,8 +21,8 @@ olduğunu (çalışıyor / onay bekliyor / bitti) bir bakışta göstermesi ama�
 
 Kod bütünüyle agent'lar tarafından yazılır; Kerem kod yazmaz. Açıklamalar ve kararlar kod okumadan anlaşılacak şekilde yazılmalı.
 
-## Şu anki hedef: v1 (0.2.0 "Kovan")
-0.2 kurulu 0.1'in yanında çalışır (`~/.config/agentry-kovan`, `app.agentry.kovan`); `~/.local/bin/agentry`, masaüstü girdisi ve `~/.config/agentry` değiştirilmez. Uygulama durumu ve sınırlar: `notes.md` → "v1 uygulama notları".
+## Şu anki hedef: v1 (0.2.0)
+0.2 kurulu 0.1'in yanında çalışır (`~/.config/agentry-0.2`, `app.agentry.v02`); `~/.local/bin/agentry`, masaüstü girdisi ve `~/.config/agentry` değiştirilmez. Uygulama durumu ve sınırlar: `notes.md` → "v1 uygulama notları".
 Plan ve sıra `notes.md` → "v1 planı" bölümünde. Sırayla ilerle; bir maddeyi bitirince `notes.md` "Durum" bölümüne tarihle yaz.
 - v1: Gemini → tek koyu tema → split (≤4) → durum işareti + bildirim → ortak hafıza (tek hafıza; sekme hafızalı/hafızasız açılır) → usage menüsü. Uzak sunucu ilk döngüde yok.
 - Kullanıcının global ajan ayarlarını (`~/.claude`, `~/.codex`, `~/.gemini`, proje `CLAUDE.md`/`AGENTS.md`) Agentry değiştirmez; hook/hafıza başlatma anında o oturuma verilir.

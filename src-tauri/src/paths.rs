@@ -1,12 +1,12 @@
 //! Where Agentry keeps its files.
 //!
-//! 0.2 "Kovan" uses its own config directory (`~/.config/agentry-kovan`) so it can
+//! 0.2 uses its own config directory (`~/.config/agentry-0.2`) so it can
 //! run next to the installed 0.1 without touching its data. On first start the
 //! 0.1 group list is copied (read-only) from `~/.config/agentry`.
 
 use std::path::PathBuf;
 
-pub const APP_DIR: &str = "agentry-kovan";
+pub const APP_DIR: &str = "agentry-0.2";
 const LEGACY_DIR: &str = "agentry";
 
 pub fn config_dir() -> Result<PathBuf, String> {

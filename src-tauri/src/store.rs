@@ -1,4 +1,4 @@
-//! Persists tab groups and app settings under ~/.config/agentry-kovan/.
+//! Persists tab groups and app settings under ~/.config/agentry-0.2/.
 //! Running tabs are intentionally not persisted (see notes.md).
 
 use std::path::PathBuf;
