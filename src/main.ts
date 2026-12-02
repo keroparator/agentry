@@ -1093,6 +1093,8 @@ function renderTopbar() {
   const pb = $<HTMLButtonElement>("#palette-btn");
   pb.replaceChildren(icon("command"), h("span", { textContent: "Komutlar" }), h("kbd", { textContent: "Ctrl+Shift+P" }));
   $<HTMLButtonElement>("#help-btn").replaceChildren(icon("help"));
+  $<HTMLButtonElement>("#win-min").replaceChildren(icon("minimize"));
+  $<HTMLButtonElement>("#win-close").replaceChildren(icon("close"));
   renderUsageMeter();
 }
 
@@ -1349,11 +1351,12 @@ function groupMenu(g: Group, x: number, y: number) {
   ]);
 }
 
-document.addEventListener("mousedown", (e) => {
+// Window capture: Tauri's drag region swallows mousedown on the top bar at document level.
+window.addEventListener("mousedown", (e) => {
   const t = e.target as Node;
   if (!menuEl.contains(t)) hideMenu();
   if (!usageEl.contains(t) && !usageMeterEl.contains(t)) usageEl.classList.add("hidden");
-});
+}, true);
 
 // =====================================================================
 // Shared memory
@@ -1852,6 +1855,8 @@ $<HTMLButtonElement>("#mem-default").oncontextmenu = (e) => {
 $<HTMLButtonElement>("#palette-btn").onclick = () => openPalette();
 $<HTMLButtonElement>("#help-btn").onclick = () => toggleHelp();
 $<HTMLButtonElement>("#sidebar-btn").onclick = () => toggleSidebar();
+$<HTMLButtonElement>("#win-min").onclick = () => getCurrentWindow().minimize();
+$<HTMLButtonElement>("#win-close").onclick = () => getCurrentWindow().close();
 
 listen<AgentEvent>("agent-event", (e) => onAgentEvent(e.payload));
 listen<string>("notification-click", (e) => {

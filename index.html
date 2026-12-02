@@ -6,7 +6,7 @@
     <title>agentry</title>
   </head>
   <body>
-    <header id="topbar">
+    <header id="topbar" data-tauri-drag-region="deep">
       <button id="sidebar-btn" class="tb-btn" title="Sol barı daralt/genişlet (Ctrl+Shift+B)"></button>
       <div class="brand">agentry <span class="release">0.2</span></div>
       <div id="attention" class="attention"></div>
@@ -16,6 +16,10 @@
       <button id="mem-default" class="tb-toggle" title="Yeni sekmeler ortak hafızayla açılsın"></button>
       <button id="palette-btn" class="tb-btn wide" title="Komut paleti (Ctrl+Shift+P)"></button>
       <button id="help-btn" class="tb-btn" title="Kısayollar (Ctrl+Shift+/)"></button>
+      <div class="win-ctl" role="group" aria-label="Pencere">
+        <button id="win-min" class="win-btn" title="Küçült" aria-label="Küçült"></button>
+        <button id="win-close" class="win-btn close" title="Kapat" aria-label="Kapat"></button>
+      </div>
     </header>
     <div id="body">
       <aside id="sidebar">

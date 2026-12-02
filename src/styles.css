@@ -327,6 +327,22 @@ kbd {
 .switch.on, .tb-toggle.on .switch { background: var(--accent); }
 .switch.on::after, .tb-toggle.on .switch::after { transform: translateX(10px); background: var(--bg-0); }
 
+/* The system title bar is off; these sit at the end of the top bar. */
+.win-ctl { display: flex; gap: 6px; flex-shrink: 0; margin-left: 2px; padding-left: 10px; border-left: 1px solid var(--border); }
+.win-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-3);
+  color: var(--text-2);
+  display: inline-grid;
+  place-items: center;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+.win-btn .ic, .win-btn .ic svg { width: 14px; height: 14px; }
+.win-btn:hover { background: var(--bg-4); color: var(--text-1); }
+.win-btn.close:hover { background: var(--danger); color: var(--bg-0); }
+
 /* ---------- Layout ---------- */
 
 #body { flex: 1; display: flex; min-height: 0; }
