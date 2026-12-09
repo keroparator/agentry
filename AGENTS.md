@@ -15,7 +15,7 @@ olduğunu (çalışıyor / onay bekliyor / bitti) bir bakışta göstermesi ama�
 - İletişim dili Türkçe. Kod, identifier ve commit mesajları İngilizce.
 
 ## Stack
-- Tauri 2. Backend Rust (`src-tauri/`): `pty.rs` PTY oturumları (`portable-pty`) ve ajan komutları, `store.rs` grup/ayar kaydı, `hooks.rs` durum hook'ları (Unix socket + `agentry hook <olay>` alt komutu), `memory.rs` ortak hafıza, `notify.rs` masaüstü bildirimi, `usage.rs` kullanım limitleri, `paths.rs` klasörler.
+- Tauri 2. Backend Rust (`src-tauri/`): `pty.rs` PTY oturumları (`portable-pty`) ve ajan komutları, `store.rs` grup/ayar ve oturum (`session.json`) kaydı, `hooks.rs` durum hook'ları (Unix socket + `agentry hook <olay>` alt komutu), `memory.rs` ortak hafıza, `notify.rs` masaüstü bildirimi, `usage.rs` kullanım limitleri, `paths.rs` klasörler.
 - Frontend (`src/`): Vite + TypeScript, framework yok; terminal `@xterm/xterm` + `@xterm/addon-fit`.
 - PTY çıktısı frontend'e Tauri `Channel` üzerinden base64 olarak akar.
 

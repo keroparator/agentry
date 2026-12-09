@@ -13,7 +13,7 @@ Birden fazla agent ile çalışırken her birinin durumunu net gören, sekmeli b
 | 2026-11-22 | Her grup bir proje dizinine (cwd) bağlı; gruba açılan sekme o dizinde başlar | Agent'lar doğru projede açılsın |
 | 2026-11-22 | Gruplar tek seviye (iç içe yok) | MVP'yi basit tutmak için |
 | 2026-11-22 | Gruba ait olmayan serbest sekmeler olabilir | Ayak işleri için |
-| 2026-11-22 | Gruplar (ad + dizin) diske kaydedilir; çalışan sekmeler geri yüklenmez | Session restore MVP dışı |
+| 2026-11-22 | ~~Gruplar (ad + dizin) diske kaydedilir; çalışan sekmeler geri yüklenmez~~ → 2026-12-09'da değişti (aşağıda) | Session restore MVP dışıydı |
 | 2026-11-22 | Kodu tamamen agent'lar yazar; Kerem kod yazmaz | Kerem'in beyanı |
 | 2026-11-22 | Stack: **Tauri 2 + xterm.js** (Rust backend `portable-pty`, frontend Vite + TS, framework yok) | Kerem onayladı; hafif, terminal emülasyonu hazır |
 | 2026-11-22 | Mimari: tek process; PTY katmanı (`pty.rs`) UI'dan ayrık | İleride arka planda yaşayan oturumlara geçiş kolay kalsın |
@@ -31,6 +31,7 @@ Birden fazla agent ile çalışırken her birinin durumunu net gören, sekmeli b
 | 2026-12-02 | 0.2 kurulu 0.1'in yanında ayrı çalışır: ayar klasörü `~/.config/agentry-0.2`, kimlik `app.agentry.v02`. İlk açılışta 0.1'in `groups.json` dosyası yalnız okunur. `~/.local/bin/agentry` ve masaüstü girdisi değişmez | Kerem: bilgisayardaki agentry'yi değiştirme |
 | 2026-12-02 | Gemini sekmesi `agy` (Antigravity CLI 1.5.13) çalıştırır, `gemini` değil | `gemini` 0.67 kişisel hesapta giriş yapmıyor: "IneligibleTierError: This client is no longer supported... migrate to Antigravity" |
 | 2026-12-02 | Sistem başlık çubuğu yok, üst çubukla bütünleşik | Kerem: GNOME barı kötü duruyor |
+| 2026-12-09 | Açık sekmeler, düzen ve kapatılan sohbetler kaydedilir; yeniden açılınca her ajan **kendi sohbetine kimlikle devam eder** (işlem anlık görüntüsü/CRIU değil). Shell'ler son klasörde, eski ekranıyla açılır | Kerem: bilgisayarı kapatıp açınca kaldığım yerden devam edeyim. CRIU root ister, açık API bağlantıları yeniden başlatmada zaten ölür; sohbet geçmişi ajanların diskinde |
 | 2026-12-02 | 0.1 kaldırıldı, yerine 0.2 kuruldu; yukarıdaki "0.2 kurulu 0.1'in yanında ayrı çalışır" kararının kurulum kısmı geçersiz. Ayar klasörü ve kimlik aynı kalır; 0.1'e dönüş için `v0.1.0` etiketi var | Kerem istedi |
 
 ## MVP kapsamı (kesin)
@@ -56,6 +57,17 @@ Birden fazla agent ile çalışırken her birinin durumunu net gören, sekmeli b
 - 2026-12-02: Kapsamlı UI yenilemesi yapıldı (plan aşağıda, "UI yenileme planı"). Headless tarayıcıda 1440×900 ve 900×700 boyutlarında, taklit edilmiş Tauri API ile denendi. Gerçek pencerede Kerem'in denemesi bekleniyor. WebGL renderer WebKitGTK'da ilk kez kullanılıyor; görüntü bozulursa önce `WEBKIT_DISABLE_DMABUF_RENDERER=1` denenecek.
 - 2026-12-02: Sistem (GNOME) başlık çubuğu kaldırıldı (`decorations: false`); üst çubuk başlık çubuğu oldu: boşluktan sürükleme, çift tıkla büyütme, küçült/kapat düğmeleri, en küçük pencere 760×400. Headless GNOME oturumunda sürükleme, boyutlandırma, çift tık, küçültme ve kapatma denendi. Köşeler düz, sistem gölgesi yok.
 - 2026-12-02: 0.2 (commit b2b51f1) release derlenip `~/.local/bin/agentry` olarak kuruldu; 0.1 kapatıldı ve kaldırıldı. Süreç açılıyor, pencerenin `app_id` değeri `agentry` (masaüstü girdisiyle eşleşiyor). Masaüstü girdisi ve ikonlar aynı kaldı; kullanıcı verisine dokunulmadı.
+- 2026-12-09: Oturum geri yükleme yazıldı (ayrıntı: "Oturum geri yükleme"). Headless mutter'da gerçek binary ile denendi: Claude `--resume`, agy `--conversation` ile açıldı, shell eski ekranıyla son klasöründe açıldı, ekranda olmayan sekme uyudu; uygulama öldürülünce session.json'daki sekmeler korundu. Kapatılan sohbet listesi ve Codex kimliği gerçek kullanımda denenmedi.
+
+## Oturum geri yükleme (9 Aralık 2026)
+- Kayıt: `~/.config/agentry-0.2/session.json` (sekmeler, düzen, pane'ler, bölme oranı, son 30 kapatılan ajan sohbeti). Her değişiklikte ~0,8 sn gecikmeyle yazılır.
+- Sohbet kimliği: Claude'a yeni sekmede `--session-id <uuid>` verilir; hook payload'undaki `session_id` izlenir (/clear sonrası değişir). Codex'te notify payload'undaki `thread-id`, yedek olarak `/proc` üzerinden açık `~/.codex/thread-writer-locks/<id>.lock`. Antigravity'de `/proc/<pid>/fd` içinde açık `~/.gemini/antigravity-cli/conversations/<id>.db` (ilk mesajdan sonra oluşur; 9 Aralık'ta doğrulandı).
+- Devam: Claude `--resume <id>` (oturum dosyası `~/.claude/projects/*/<id>.jsonl` yoksa aynı id ile yeni başlar), Codex `codex resume <id>`, agy `--conversation <id>` (hafızalıysa ilk hafıza mesajı tekrar gönderilmez).
+- Shell: 5 sn'de bir, çıktı değiştiyse ekran (`@xterm/addon-serialize`, son 1000 satır) ve `/proc/<pid>/cwd` kaydedilir.
+- Açılışta yalnız ekranda (pane'de) olan sekmeler başlar; diğerleri ilk gösterildiklerinde başlar ("Açınca kaldığı yerden devam eder").
+- Kapanış koruması: işlem kendiliğinden bitince kapanan sekme (bilgisayar kapanırken olan bu) 4 sn içinde kayda işlenmez; böylece kapanışta sekmeler kaybolmaz.
+- Kapatılan sohbetler komut paletinde (Ctrl+Shift+P) "Kapatılan sohbeti aç: …" olarak çıkar.
+- Sınır: kapanış anında yarıda kalan ajan turu kaybolur; ajan sohbetin kayıtlı kısmından devam eder.
 
 ## Açık sorular
 ### Diğer

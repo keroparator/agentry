@@ -40,14 +40,42 @@ fn user_shell() -> String {
     std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into())
 }
 
+/// Which conversation a tab continues. `id` is the agent's own conversation
+/// id (Claude session id, Codex thread id, Antigravity conversation id);
+/// `resume` is true when the tab is reopened after a restart or from the
+/// closed-tabs list.
+pub struct Conv<'a> {
+    pub id: Option<&'a str>,
+    pub resume: bool,
+}
+
+/// True when Claude Code already stored a session with this id (it writes
+/// `~/.claude/projects/<dir>/<id>.jsonl` only after the first message).
+fn claude_session_exists(id: &str) -> bool {
+    let Some(home) = dirs::home_dir() else { return false };
+    let Ok(dirs) = std::fs::read_dir(home.join(".claude/projects")) else { return false };
+    dirs.flatten().any(|d| d.path().join(format!("{id}.jsonl")).is_file())
+}
+
 /// Program + arguments for an agent tab. `memory` adds the shared-memory
 /// instruction through the agent's own per-session option.
-fn agent_argv(kind: &str, hooks: &HookInfo, memory: bool) -> Result<Vec<String>, String> {
+fn agent_argv(kind: &str, hooks: &HookInfo, memory: bool, conv: &Conv) -> Result<Vec<String>, String> {
     let mem = if memory { Some(memory::ensure()?) } else { None };
+    let resume_id = conv.id.filter(|_| conv.resume);
     let mut argv: Vec<String> = Vec::new();
     match kind {
         "claude" => {
             argv.extend(["claude".into(), "--settings".into(), hooks.claude_settings.to_string_lossy().into_owned()]);
+            // New tabs get an id chosen by the app, so the conversation can be
+            // resumed later. A tab that never got a message has no stored
+            // session yet: start it fresh with the same id.
+            if let Some(id) = conv.id {
+                if conv.resume && claude_session_exists(id) {
+                    argv.extend(["--resume".into(), id.into()]);
+                } else {
+                    argv.extend(["--session-id".into(), id.into()]);
+                }
+            }
             if let Some(dir) = &mem {
                 argv.extend([
                     "--add-dir".into(),
@@ -58,7 +86,11 @@ fn agent_argv(kind: &str, hooks: &HookInfo, memory: bool) -> Result<Vec<String>,
             }
         }
         "codex" => {
-            argv.extend(["codex".into(), "-c".into(), format!("notify={}", hooks::codex_notify_toml())]);
+            argv.push("codex".into());
+            if let Some(id) = resume_id {
+                argv.extend(["resume".into(), id.into()]);
+            }
+            argv.extend(["-c".into(), format!("notify={}", hooks::codex_notify_toml())]);
             if let Some(dir) = &mem {
                 argv.extend([
                     "--add-dir".into(),
@@ -72,13 +104,16 @@ fn agent_argv(kind: &str, hooks: &HookInfo, memory: bool) -> Result<Vec<String>,
         // longer signs in for personal accounts (checked 2 Dec 2026).
         "gemini" => {
             argv.push("agy".into());
+            if let Some(id) = resume_id {
+                argv.extend(["--conversation".into(), id.into()]);
+            }
             if let Some(dir) = &mem {
-                argv.extend([
-                    "--add-dir".into(),
-                    dir.to_string_lossy().into_owned(),
-                    "--prompt-interactive".into(),
-                    memory::first_prompt(dir),
-                ]);
+                argv.extend(["--add-dir".into(), dir.to_string_lossy().into_owned()]);
+                // The memory instruction is the first message; a resumed
+                // conversation already has it.
+                if resume_id.is_none() {
+                    argv.extend(["--prompt-interactive".into(), memory::first_prompt(dir)]);
+                }
             }
         }
         other => return Err(format!("unknown tab kind: {other}")),
@@ -91,13 +126,13 @@ fn agent_argv(kind: &str, hooks: &HookInfo, memory: bool) -> Result<Vec<String>,
 /// is launched from a desktop menu. When the agent exits, the tab falls back to
 /// a normal shell instead of disappearing. Agent arguments are passed as
 /// positional parameters ("$@"), so they never need shell quoting.
-fn build_command(kind: &str, hooks: &HookInfo, memory: bool) -> Result<CommandBuilder, String> {
+fn build_command(kind: &str, hooks: &HookInfo, memory: bool, conv: &Conv) -> Result<CommandBuilder, String> {
     let shell = user_shell();
     let mut cmd = CommandBuilder::new(&shell);
     if kind == "shell" {
         cmd.arg("-l");
     } else {
-        let argv = agent_argv(kind, hooks, memory)?;
+        let argv = agent_argv(kind, hooks, memory, conv)?;
         cmd.args(["-l", "-i", "-c", "\"$@\"; exec \"$SHELL\" -l", "agentry"]);
         cmd.args(argv);
     }
@@ -116,6 +151,8 @@ pub fn pty_spawn(
     cwd: Option<String>,
     tab_id: String,
     memory: bool,
+    conv: Option<String>,
+    resume: bool,
     cols: u16,
     rows: u16,
     on_event: Channel<PtyEvent>,
@@ -124,7 +161,7 @@ pub fn pty_spawn(
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
         .map_err(|e| e.to_string())?;
 
-    let mut cmd = build_command(&kind, &hooks, memory)?;
+    let mut cmd = build_command(&kind, &hooks, memory, &Conv { id: conv.as_deref(), resume })?;
     cmd.env("AGENTRY_TAB_ID", &tab_id);
     cmd.env("AGENTRY_SOCK", hooks.sock.to_string_lossy().as_ref());
     let dir = cwd
@@ -194,4 +231,61 @@ pub fn pty_kill(state: State<'_, PtyManager>, id: u32) -> Result<(), String> {
         let _ = s.child.kill();
     }
     Ok(())
+}
+
+/// Conversation id of the agent running in a tab, read from the files its
+/// processes keep open (Linux `/proc`): Antigravity keeps
+/// `antigravity-cli/conversations/<id>.db`, Codex `thread-writer-locks/<id>.lock`.
+/// None until the agent has started a conversation (after the first message).
+#[tauri::command]
+pub fn pty_conversation(state: State<'_, PtyManager>, id: u32) -> Option<String> {
+    let root = state.sessions.lock().unwrap().get(&id)?.child.process_id()?;
+    descendants(root).into_iter().find_map(open_conversation)
+}
+
+fn descendants(root: u32) -> Vec<u32> {
+    let mut parents: Vec<(u32, u32)> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir("/proc") {
+        for e in entries.flatten() {
+            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+            let Ok(stat) = std::fs::read_to_string(e.path().join("stat")) else { continue };
+            // "pid (comm) state ppid ...": comm may contain spaces, so split after ')'.
+            let ppid = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(1)?.parse().ok());
+            if let Some(ppid) = ppid {
+                parents.push((pid, ppid));
+            }
+        }
+    }
+    let mut out = vec![root];
+    let mut i = 0;
+    while i < out.len() {
+        let p = out[i];
+        out.extend(parents.iter().filter(|(_, pp)| *pp == p).map(|(c, _)| *c));
+        i += 1;
+    }
+    out
+}
+
+fn open_conversation(pid: u32) -> Option<String> {
+    let fds = std::fs::read_dir(format!("/proc/{pid}/fd")).ok()?;
+    fds.flatten().find_map(|fd| {
+        let target = std::fs::read_link(fd.path()).ok()?;
+        let t = target.to_string_lossy();
+        let name = t.rsplit('/').next()?;
+        let id = if t.contains("/antigravity-cli/conversations/") {
+            name.strip_suffix(".db")?
+        } else if t.contains("/.codex/thread-writer-locks/") {
+            name.strip_suffix(".lock")?
+        } else {
+            return None;
+        };
+        (id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')).then(|| id.to_string())
+    })
+}
+
+/// Current folder of a tab's shell, so a reopened shell starts where it was.
+#[tauri::command]
+pub fn pty_cwd(state: State<'_, PtyManager>, id: u32) -> Option<String> {
+    let pid = state.sessions.lock().unwrap().get(&id)?.child.process_id()?;
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok().map(|p| p.to_string_lossy().into_owned())
 }

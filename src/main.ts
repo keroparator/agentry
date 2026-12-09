@@ -1,6 +1,7 @@
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
+import { SerializeAddon } from "@xterm/addon-serialize";
 import "@xterm/xterm/css/xterm.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
@@ -41,8 +42,20 @@ interface Tab {
   kind: Kind;
   memory: boolean;
   groupId: string | null; // null = free tab
+  /** Agent's own conversation id (Claude session / Codex thread / Antigravity conversation); null until known. */
+  conv: string | null;
+  /** Start by continuing `conv` (reopened tab) instead of a new conversation. */
+  resume: boolean;
+  /** Folder the process starts in (group folder; for shells the last known folder). */
+  cwd: string | null;
+  /** Restored tabs start only when first shown, so a restart doesn't launch every agent at once. */
+  started: boolean;
+  /** Shells: saved screen content (scrollback) shown again after a restart. */
+  screen: string;
+  screenAt: number;
   ptyId: number | null;
   term: Terminal;
+  serializer: SerializeAddon;
   fit: FitAddon;
   el: HTMLDivElement;
   row: HTMLDivElement; // persistent sidebar row (updated in place)
@@ -56,7 +69,7 @@ interface Tab {
 type Layout = "single" | "cols" | "rows" | "three" | "grid";
 
 type PtyEvent = { type: "output"; data: string } | { type: "exit" };
-type AgentEvent = { tab: string; event: string; message: string | null };
+type AgentEvent = { tab: string; event: string; message: string | null; conversation: string | null };
 
 const KIND_LABEL: Record<Kind, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini", shell: "Shell" };
 const KIND_BADGE: Record<Kind, string> = { claude: "CC", codex: "CX", gemini: "GM", shell: "$" };
@@ -108,6 +121,8 @@ const state = {
   memDefault: store.get("memDefault", "1") === "1",
   sidebarRail: store.get("sidebarRail", "0") === "1",
   memoryDir: "",
+  /** Recently closed agent conversations, newest first (reopenable from the palette). */
+  closed: [] as ClosedTab[],
 };
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -198,6 +213,131 @@ function saveGroups() {
   invoke("save_groups", { groups: state.groups }).catch((e) => console.error("save_groups failed", e));
 }
 
+// ---------------------------------------------------------------------
+// Session: open tabs, layout and closed conversations survive a restart.
+// Agents continue their own conversation (Claude --resume, codex resume,
+// agy --conversation); shells reopen in their last folder with their old
+// screen. Saved to ~/.config/agentry-0.2/session.json.
+// ---------------------------------------------------------------------
+
+interface SavedTab {
+  id: string;
+  title: string;
+  kind: Kind;
+  memory: boolean;
+  groupId: string | null;
+  conv: string | null;
+  cwd: string | null;
+  screen?: string;
+}
+interface ClosedTab extends SavedTab {
+  closedAt: number;
+}
+interface SavedSession {
+  version: 1;
+  tabs: SavedTab[];
+  layout: Layout;
+  panes: (string | null)[];
+  focusedPane: number;
+  split: { col: number; row: number };
+  closed: ClosedTab[];
+}
+
+const CLOSED_MAX = 30;
+const SCREEN_LINES = 1000;
+/** While shutting down, processes end one by one; don't save those closes as "the user closed them". */
+const EXIT_GRACE_MS = 4000;
+let lastExitClose = 0;
+let restoring = true;
+let saveTimer: number | undefined;
+let lastSaved = "";
+
+function savedTab(t: Tab): SavedTab {
+  return { id: t.id, title: t.title, kind: t.kind, memory: t.memory, groupId: t.groupId, conv: t.conv, cwd: t.cwd };
+}
+
+function scheduleSave(delay = 800) {
+  if (restoring) return;
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(saveSession, delay);
+}
+
+function saveSession() {
+  const wait = lastExitClose + EXIT_GRACE_MS - Date.now();
+  if (wait > 0) return scheduleSave(wait + 50);
+  const session: SavedSession = {
+    version: 1,
+    tabs: orderedTabs().map((t) => (t.kind === "shell" && t.screen ? { ...savedTab(t), screen: t.screen } : savedTab(t))),
+    layout: state.layout,
+    panes: state.panes,
+    focusedPane: state.focusedPane,
+    split: state.split,
+    closed: state.closed,
+  };
+  const text = JSON.stringify(session);
+  if (text === lastSaved) return;
+  lastSaved = text;
+  invoke("save_session", { session }).catch((e) => console.error("save_session failed", e));
+}
+
+/** Shells: remember the screen and current folder; agents: learn the conversation id. */
+async function pollTabs() {
+  for (const t of state.tabs) {
+    if (t.ptyId === null) continue;
+    if (t.kind === "shell") {
+      if (t.lastOutput > t.screenAt) {
+        t.screenAt = Date.now();
+        t.screen = t.serializer.serialize({ scrollback: SCREEN_LINES });
+        const cwd = await invoke<string | null>("pty_cwd", { id: t.ptyId }).catch(() => null);
+        if (cwd) t.cwd = cwd;
+        scheduleSave();
+      }
+    } else if (t.kind === "gemini" || (t.kind === "codex" && !t.conv)) {
+      const conv = await invoke<string | null>("pty_conversation", { id: t.ptyId }).catch(() => null);
+      if (conv && conv !== t.conv) {
+        t.conv = conv;
+        scheduleSave();
+      }
+    }
+  }
+}
+
+async function restoreSession() {
+  try {
+    const s = await invoke<SavedSession | null>("load_session");
+    if (!s || s.version !== 1) return;
+    state.closed = Array.isArray(s.closed) ? s.closed.filter((c) => KINDS.includes(c.kind)).slice(0, CLOSED_MAX) : [];
+    if (s.split) state.split = { col: s.split.col ?? 0.5, row: s.split.row ?? 0.5 };
+    for (const t of s.tabs ?? []) {
+      if (!KINDS.includes(t.kind)) continue;
+      const groupId = state.groups.some((g) => g.id === t.groupId) ? t.groupId : null;
+      await createTab(t.kind, groupId, { saved: { ...t, groupId }, dormant: true });
+    }
+    if (!state.tabs.length) return;
+    const layout: Layout = s.layout in LAYOUTS ? s.layout : "single";
+    const n = LAYOUTS[layout].panes;
+    const panesIds = (s.panes ?? []).slice(0, n).map((id) => (tabById(id) ? id : null));
+    while (panesIds.length < n) panesIds.push(null);
+    if (!panesIds.some(Boolean)) panesIds[0] = orderedTabs()[0].id;
+    state.layout = layout;
+    state.panes = panesIds;
+    state.focusedPane = Math.min(Math.max(0, s.focusedPane ?? 0), n - 1);
+    layoutPanes(); // starts the tabs that are on screen
+    focusPane(state.focusedPane);
+  } catch (e) {
+    console.error("restore failed", e);
+  } finally {
+    restoring = false;
+    refresh();
+  }
+}
+
+function reopenClosed(c: ClosedTab) {
+  state.closed = state.closed.filter((x) => x !== c);
+  const groupId = state.groups.some((g) => g.id === c.groupId) ? c.groupId : null;
+  createTab(c.kind, groupId, { saved: { ...c, id: uid(), groupId } });
+}
+
 // =====================================================================
 // Theme
 // All colors are CSS custom properties in styles.css (:root). The terminal
@@ -253,9 +393,19 @@ function defaultTitle(kind: Kind, groupId: string | null) {
   return n === 0 ? KIND_LABEL[kind] : `${KIND_LABEL[kind]} ${n + 1}`;
 }
 
-async function createTab(kind: Kind, groupId: string | null, opts: { memory?: boolean; pane?: number } = {}) {
+/**
+ * Creates a tab. `saved` reopens a tab from the last session or the closed list
+ * (same title, folder and conversation). `dormant` tabs are not shown and not
+ * started; they start the first time they are put in a pane.
+ */
+async function createTab(
+  kind: Kind,
+  groupId: string | null,
+  opts: { memory?: boolean; pane?: number; saved?: SavedTab; dormant?: boolean } = {},
+) {
   await fontsReady;
   const group = state.groups.find((g) => g.id === groupId) ?? null;
+  const saved = opts.saved;
   const el = h("div", { className: "term" });
   stashEl.appendChild(el);
 
@@ -275,15 +425,25 @@ async function createTab(kind: Kind, groupId: string | null, opts: { memory?: bo
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
+  const serializer = new SerializeAddon();
+  term.loadAddon(serializer);
 
   const tab: Tab = {
-    id: uid(),
-    title: defaultTitle(kind, group ? group.id : null),
+    id: saved?.id ?? uid(),
+    title: saved?.title ?? defaultTitle(kind, group ? group.id : null),
     kind,
-    memory: kind !== "shell" && (opts.memory ?? state.memDefault),
+    memory: kind !== "shell" && (saved?.memory ?? opts.memory ?? state.memDefault),
     groupId: group ? group.id : null,
+    // Claude accepts an id chosen by us; Codex/Antigravity report theirs later.
+    conv: saved?.conv ?? (kind === "claude" ? uid() : null),
+    resume: !!saved?.conv,
+    cwd: saved?.cwd ?? (group ? group.cwd : null),
+    started: false,
+    screen: saved?.screen ?? "",
+    screenAt: 0,
     ptyId: null,
     term,
+    serializer,
     fit,
     el,
     row: h("div", { className: "tab-row" }),
@@ -294,7 +454,7 @@ async function createTab(kind: Kind, groupId: string | null, opts: { memory?: bo
   };
   wireRow(tab);
   state.tabs.push(tab);
-  if (group && group.collapsed) {
+  if (group && group.collapsed && !opts.dormant) {
     group.collapsed = false;
     saveGroups();
   }
@@ -313,10 +473,6 @@ async function createTab(kind: Kind, groupId: string | null, opts: { memory?: bo
       /* DOM renderer */
     }
   }
-  const target = opts.pane ?? state.focusedPane;
-  showInPane(tab.id, Math.min(target, state.panes.length - 1));
-  fit.fit();
-
   term.textarea?.addEventListener("focus", () => {
     const p = paneOf(tab.id);
     if (p >= 0 && p !== state.focusedPane) focusPane(p, false);
@@ -345,6 +501,28 @@ async function createTab(kind: Kind, groupId: string | null, opts: { memory?: bo
     flashPane(tab);
   });
 
+  if (opts.dormant) {
+    refresh();
+    return tab;
+  }
+  const target = opts.pane ?? state.focusedPane;
+  showInPane(tab.id, Math.min(target, state.panes.length - 1)); // starts the tab
+  return tab;
+}
+
+/** Starts the process of a tab (once). Called when the tab is first shown in a pane. */
+async function startTab(tab: Tab) {
+  if (tab.started) return;
+  tab.started = true;
+  const term = tab.term;
+  if (tab.el.isConnected && tab.el.offsetWidth > 0) tab.fit.fit();
+  if (tab.screen) {
+    // Shell screen from the last session, then a dim separator.
+    term.write(tab.screen);
+    term.write("\r\n\x1b[2m── önceki oturum ──\x1b[0m\r\n");
+    tab.screen = "";
+  }
+
   const channel = new Channel<PtyEvent>();
   channel.onmessage = (ev) => {
     if (ev.type === "output") {
@@ -353,18 +531,20 @@ async function createTab(kind: Kind, groupId: string | null, opts: { memory?: bo
     } else {
       // The shell exited (e.g. user typed `exit`): close the tab like a normal terminal.
       tab.ptyId = null;
-      closeTab(tab.id);
+      closeTab(tab.id, true);
     }
   };
 
   try {
     tab.ptyId = await invoke<number>("pty_spawn", {
-      kind,
-      cwd: group ? group.cwd : null,
+      kind: tab.kind,
+      cwd: tab.cwd,
       cols: term.cols,
       rows: term.rows,
       tabId: tab.id,
       memory: tab.memory,
+      conv: tab.conv,
+      resume: tab.resume,
       onEvent: channel,
     });
   } catch (e) {
@@ -380,10 +560,18 @@ function activate(id: string) {
   else showInPane(id, state.focusedPane);
 }
 
-function closeTab(id: string) {
+/** `byExit`: the process ended by itself (also happens while the computer shuts down). */
+function closeTab(id: string, byExit = false) {
   const idx = orderedTabs().findIndex((t) => t.id === id);
   const tab = tabById(id);
   if (!tab) return;
+  if (byExit) lastExitClose = Date.now();
+  if (isAgent(tab) && tab.conv) {
+    state.closed = [
+      { ...savedTab(tab), closedAt: Date.now() },
+      ...state.closed.filter((c) => c.conv !== tab.conv),
+    ].slice(0, CLOSED_MAX);
+  }
   if (tab.ptyId !== null) invoke("pty_kill", { id: tab.ptyId });
   tab.term.dispose();
   tab.el.remove();
@@ -646,6 +834,7 @@ function layoutPanes() {
     pe.root.style.gridArea = zoom ? "a" : AREA[i];
     const tab = i < state.panes.length ? tabById(state.panes[i]) : null;
     if (tab && tab.el.parentElement !== pe.body) pe.body.replaceChildren(tab.el);
+    if (tab && !tab.started && used) startTab(tab);
     if (!tab && i < state.panes.length) pe.body.replaceChildren(emptyPane(i));
     pe.root.classList.toggle("focused", i === state.focusedPane);
   });
@@ -738,6 +927,11 @@ function onSignal(tab: Tab, text: string) {
 function onAgentEvent(ev: AgentEvent) {
   const tab = tabById(ev.tab);
   if (!tab) return;
+  // The conversation can change inside the agent (/clear, /resume), so always follow the hook.
+  if (ev.conversation && ev.conversation !== tab.conv) {
+    tab.conv = ev.conversation;
+    scheduleSave();
+  }
   switch (ev.event) {
     case "prompt":
     case "tool":
@@ -771,6 +965,7 @@ window.addEventListener("focus", () => {
 });
 
 function statusIcon(tab: Tab): HTMLElement {
+  if (!tab.started) return h("span", { className: "st st-dormant", title: "Açınca kaldığı yerden devam eder" });
   if (tab.ptyId === null) return h("span", { className: "st st-starting", title: "Başlatılıyor" });
   if (!isAgent(tab)) return h("span", { className: "st st-shell", title: "Shell" });
   const tip = STATUS_LABEL[tab.status] + (tab.statusMsg ? `: ${tab.statusMsg}` : "");
@@ -782,8 +977,9 @@ function statusIcon(tab: Tab): HTMLElement {
 
 /** Second line of a sidebar row. */
 function statusLine(tab: Tab): string {
+  if (!tab.started) return isAgent(tab) && tab.conv ? "Açınca kaldığı yerden devam eder" : "Açınca başlar";
   if (tab.ptyId === null) return "Başlatılıyor…";
-  if (!isAgent(tab)) return shortPath(groupOf(tab)?.cwd ?? "~");
+  if (!isAgent(tab)) return shortPath(tab.cwd ?? groupOf(tab)?.cwd ?? "~");
   const since = ago(tab.statusSince);
   switch (tab.status) {
     case "running":
@@ -829,6 +1025,7 @@ function refresh() {
     renderTopbar();
     updateTitle();
   });
+  scheduleSave();
 }
 
 function wireRow(tab: Tab) {
@@ -1537,6 +1734,15 @@ function commands(): Cmd[] {
       cmds.push({ label: `Yeni ${KIND_LABEL[k]} · ${gr.name}`, lead: () => badge(k), run: () => createTab(k, gr.id) });
     }
   }
+  for (const c of state.closed) {
+    const gr = state.groups.find((x) => x.id === c.groupId);
+    cmds.push({
+      label: `Kapatılan sohbeti aç: ${c.title}`,
+      sub: `${gr ? gr.name : "Serbest"} · ${ago(c.closedAt)}`,
+      lead: () => badge(c.kind),
+      run: () => reopenClosed(c),
+    });
+  }
   const act = (label: string, ic: IconName, run: () => void, hint?: string) => cmds.push({ label, hint, lead: () => icon(ic), run });
   act("Sıradaki bekleyen ajana git", "alert", jumpAttention, "Ctrl+Shift+A");
   act("Ekranı böl", "split", () => setLayout(GROW[state.layout]), "Ctrl+Shift+\\");
@@ -1864,10 +2070,13 @@ listen<string>("notification-click", (e) => {
   if (t) reveal(t);
 });
 
-loadGroups().then(() => {
-  refresh();
-  renderEmpty();
-});
+loadGroups()
+  .then(restoreSession)
+  .then(() => {
+    refresh();
+    renderEmpty();
+  });
+setInterval(pollTabs, 5000);
 refreshUsage();
 setInterval(refreshUsage, 5 * 60_000);
 setInterval(() => {

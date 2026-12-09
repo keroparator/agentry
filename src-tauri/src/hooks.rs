@@ -32,6 +32,9 @@ pub struct AgentEvent {
     pub event: String,
     /// Short human-readable text from the agent (e.g. the permission question).
     pub message: Option<String>,
+    /// The agent's conversation id when the hook payload carries it
+    /// (Claude `session_id`, Codex `thread-id`); it changes on /clear etc.
+    pub conversation: Option<String>,
 }
 
 pub struct HookInfo {
@@ -115,7 +118,14 @@ fn handle_conn(app: AppHandle, stream: UnixStream) {
     }
     let Ok(msg) = serde_json::from_str::<HookMsg>(&line) else { return };
     let message = extract_message(&msg.event, &msg.payload);
-    let _ = app.emit("agent-event", AgentEvent { tab: msg.tab, event: msg.event, message });
+    let conversation = extract_conversation(&msg.payload);
+    let _ = app.emit("agent-event", AgentEvent { tab: msg.tab, event: msg.event, message, conversation });
+}
+
+fn extract_conversation(payload: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(payload).ok()?;
+    let id = v.get("session_id").or_else(|| v.get("thread-id"))?.as_str()?;
+    (!id.is_empty() && id.len() <= 64).then(|| id.to_string())
 }
 
 fn extract_message(event: &str, payload: &str) -> Option<String> {

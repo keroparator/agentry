@@ -1,5 +1,6 @@
 //! Persists tab groups and app settings under ~/.config/agentry-0.2/.
-//! Running tabs are intentionally not persisted (see notes.md).
+//! Open tabs are saved to session.json so they can be reopened after a
+//! restart; each agent tab continues its own conversation (see notes.md).
 
 use std::path::PathBuf;
 
@@ -78,4 +79,24 @@ pub fn set_memory_dir(dir: String) -> Result<String, String> {
     let text = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
     write_atomic(&settings_path()?, &text)?;
     Ok(get_memory_dir())
+}
+
+fn session_path() -> Result<PathBuf, String> {
+    Ok(paths::config_dir()?.join("session.json"))
+}
+
+/// Open tabs, layout and recently closed conversations (written by the UI).
+#[tauri::command]
+pub fn load_session() -> serde_json::Value {
+    session_path()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+#[tauri::command]
+pub fn save_session(session: serde_json::Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(&session).map_err(|e| e.to_string())?;
+    write_atomic(&session_path()?, &text)
 }

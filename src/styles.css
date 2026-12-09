@@ -192,6 +192,7 @@ kbd {
 .st-idle { border: 1.5px solid var(--idle); transform: scale(0.72); }
 .st-shell { width: 8px; height: 8px; margin: 3px; border-radius: 2px; background: var(--idle); }
 .st-starting { border: 1.5px dashed var(--text-4); transform: scale(0.72); }
+.st-dormant { border: 1.5px solid var(--text-4); transform: scale(0.6); opacity: 0.7; }
 .st-running { border: 2px solid var(--running-soft); border-top-color: var(--running); animation: spin 0.9s linear infinite; }
 .st-waiting { background: var(--waiting); color: var(--bg-0); }
 .st-done { background: var(--done-soft); color: var(--done); }
